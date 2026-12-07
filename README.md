@@ -1,23 +1,38 @@
 # AdaptiveBondRisk
 
-> **Work in progress:** the repository currently implements fixed-rate bond
-> portfolio valuation, Monte Carlo loss simulation under Gaussian
-> yield-curve shocks, empirical Value at Risk and Expected Shortfall, and
-> importance sampling from a fixed, mean-shifted proposal distribution.
-> Adaptively refining that proposal from prior simulation batches is planned
-> but not yet implemented.
+AdaptiveBondRisk applies a simulation-optimization framework I developed
+during my PhD in numerical radiation dosimetry to bond-portfolio tail risk.
+The current C++/Python prototype prices fixed-rate bonds, simulates yield-curve
+shocks, and benchmarks a fixed importance-sampling proposal. Learning to
+update the proposal from earlier simulation batches is the next research step.
 
-AdaptiveBondRisk is a C++/Python project exploring adaptive Monte Carlo methods
-for financial tail-risk estimation. Its long-term goal is to estimate rare
-losses in bond portfolios efficiently by learning where additional simulation
-effort is most valuable.
+## Benchmark result
 
-The project is a finance-oriented continuation of a simulation-optimization
-framework I developed during my PhD in numerical radiation dosimetry. In that work,
-Python optimization code controlled a compiled C++ radiation-transport
+**At the same scenario budget, importance sampling reduced run-to-run
+uncertainty by 46% for 99% Value at Risk (VaR) and 37% for 99% Expected
+Shortfall** on the synthetic demo portfolio. The proposal tilts shocks toward
+portfolio losses using the portfolio's rate sensitivities. The simulated
+losses are reweighted so both methods estimate risk under the same base shock
+distribution.
+
+| Metric                 | Plain Monte Carlo SD | Importance sampling SD | Change in SD |
+| ---------------------- | -------------------: | ---------------------: | -----------: |
+| 99% Value at Risk      |               161.90 |                  87.02 |         −46% |
+| 99% Expected Shortfall |               152.14 |                  96.36 |         −37% |
+| Mean P&L               |                36.08 |                  48.68 |         +35% |
+
+Standard deviation (SD) measures how much each estimate varied across 20
+paired runs, with 10,000 fully repriced scenarios per method per run. The gain
+is specific to the tail metrics in this example. With the server running,
+reproduce the comparison with `python client/benchmark_sampling.py`.
+See [Build and run](#build-and-run).
+
+## From radiation dosimetry to finance
+
+In my PhD work, Python optimization code controlled a C++ radiation-transport
 simulation through a dedicated TCP interface and learned an efficient
 importance-sampling distribution from simulation results. The method is
-described in:
+described in the following paper.
 
 > Leo Thomas, Miriam Schwarze, and Hans Rabus (2026)
 > [“Active learning-based optimization of variance reduction of Monte Carlo
@@ -79,6 +94,8 @@ The repository can currently:
   the base one, reweight each scenario by the likelihood ratio between the
   two, and report importance-weighted Value at Risk and Expected Shortfall
   that remain estimates of risk under the original (base) distribution.
+- Benchmark plain Monte Carlo against one fixed proposal at equal scenario
+  counts across repeated trials.
 - Test the C++ finance and sampling code, Python input code, and the
   complete TCP exchange (valuation and Monte Carlo simulation) through one
   CTest command.
@@ -148,6 +165,40 @@ importance-weighted risk measures:
 python client/simulate_var.py --importance-mean-shift 0.01
 ```
 
+Run the benchmark with the server running:
+
+```bash
+python client/benchmark_sampling.py
+```
+
+The default benchmark compares the base Gaussian $p$ with one fixed proposal
+$q$ that tilts the mean toward portfolio losses and keeps the same covariance.
+It uses two C++ valuations per curve maturity to estimate how the portfolio
+responds to small rate changes. The tilt accounts for the covariance between
+rates and raises the expected linearized loss by half a standard deviation.
+The simulation then fully reprices every scenario. Both methods estimate risk
+under $p$.
+
+Each of the 20 repeats uses 10,000 scenarios per method, with the same
+underlying random draws within each pair. A separate 250,000-scenario run
+under $p$ provides reference mean P&L, VaR, and Expected Shortfall. The reported
+demo uses seed `0`. Use `--help` for the other settings or
+`--importance-mean-shift 0` to check both methods with $q=p$.
+
+For each metric, the report shows the mean estimate and its standard deviation
+(SD) across repeats. `SD q/p` compares the uncertainty of a single run at the
+same scenario budget. `RMSE q/p` compares root mean squared errors against the
+reference, which itself has Monte Carlo error. Ratios below 1 favor the proposal
+and ratios above 1 favor plain Monte Carlo. Squaring `SD q/p` gives the ratio of
+the two variances. The report also shows
+how often draws exceed the reference VaR, effective sample size (ESS) across
+all draws and within that tail, and the largest normalized weight per trial,
+averaged across repeats. Tail ESS can be low even when many draws reach the
+tail, if most of its weight falls on a few scenarios.
+The current empirical Expected Shortfall estimator includes the full weight
+of the observation at VaR, so concentrated weights can also affect the
+estimated tail average.
+
 The existing connection test remains available:
 
 ```bash
@@ -181,21 +232,16 @@ incrementally.
 Yield-curve shocks are currently drawn from a multivariate Gaussian
 distribution over the curve's maturities, with Value at Risk and Expected
 Shortfall estimated empirically from the resulting losses. Importance
-sampling from a fixed, mean-shifted proposal distribution is implemented
-and reweights back to the original distribution correctly, but the shift is
-currently chosen by hand rather than derived from the portfolio or prior
-results, and its efficiency (variance reduction relative to plain Monte
-Carlo, at the same sample budget) has not yet been measured.
+sampling uses a fixed mean shift based on the portfolio's rate sensitivities.
+The benchmark measures its effect on the precision of the risk estimates at
+the same scenario budget.
 
-The remaining steps are: quantifying that efficiency gain; a heavier-tailed
-multivariate Student's *t* shock distribution and calibrating the shock
-covariance against real yield-curve history, rather than the illustrative
-one used today; and — the central research contribution — adaptively
-refining the proposal distribution from prior simulation batches instead of
-fixing it by hand. That adaptive refinement is the direct analogue of the
-importance-sampling method from the PhD work, and will be compared with
-plain Monte Carlo and classical stratified allocation to measure whether the
-approach provides a genuine improvement for financial tail-risk estimation.
+The central research step is to refine the proposal adaptively from prior
+simulation batches. This is the direct analogue of the importance-sampling
+method from the PhD work. The adaptive method will be compared with plain Monte
+Carlo, the fixed proposal, and classical stratified allocation. Market model
+extensions include a heavier-tailed multivariate Student's *t* distribution
+and calibration to historical yield curves.
 
 ## Development approach
 
