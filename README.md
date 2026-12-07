@@ -9,23 +9,22 @@ update the proposal from earlier simulation batches is the next research step.
 ## Benchmark result
 
 **At the same scenario budget, importance sampling reduced run-to-run
-uncertainty by 46% for 99% Value at Risk (VaR) and 37% for 99% Expected
+standard deviation by 15% for 99% Value at Risk (VaR) and 46% for 99% Expected
 Shortfall** on the synthetic demo portfolio. The proposal tilts shocks toward
-portfolio losses using the portfolio's rate sensitivities. The simulated
-losses are reweighted so both methods estimate risk under the same base shock
-distribution.
+portfolio losses using the portfolio's rate sensitivities. Reweighting the
+losses lets both methods estimate risk under the same base shock distribution.
 
-| Metric                 | Plain Monte Carlo SD | Importance sampling SD | Change in SD |
-| ---------------------- | -------------------: | ---------------------: | -----------: |
-| 99% Value at Risk      |               161.90 |                  87.02 |         −46% |
-| 99% Expected Shortfall |               152.14 |                  96.36 |         −37% |
-| Mean P&L               |                36.08 |                  48.68 |         +35% |
+| Metric                 | Plain Monte Carlo rel SD | Importance sampling rel SD | Change in absolute SD |
+| ---------------------- | -----------------------: | -------------------------: | --------------------: |
+| 99% Value at Risk      |                    0.39% |                      0.33% |                  −15% |
+| 99% Expected Shortfall |                    0.44% |                      0.24% |                  −46% |
+| Mean P&L               |                   46.54% |                     56.16% |                  +23% |
 
-Standard deviation (SD) measures how much each estimate varied across 20
-paired runs, with 10,000 fully repriced scenarios per method per run. The gain
-is specific to the tail metrics in this example. With the server running,
-reproduce the comparison with `python client/benchmark_sampling.py`.
-See [Build and run](#build-and-run).
+Each of the 20 paired runs used 100,000 fully repriced scenarios per method.
+Relative standard deviation (rel SD) is the run-to-run SD divided by the
+absolute mean estimate. Mean P&L is close to zero, so its relative SD is large.
+With the server running, reproduce the comparison using the benchmark command
+in [Build and run](#build-and-run).
 
 ## From radiation dosimetry to finance
 
@@ -165,10 +164,10 @@ importance-weighted risk measures:
 python client/simulate_var.py --importance-mean-shift 0.01
 ```
 
-Run the benchmark with the server running:
+Reproduce the benchmark result above with the server running:
 
 ```bash
-python client/benchmark_sampling.py
+python client/benchmark_sampling.py --num-samples 100000 --reference-samples 1000000
 ```
 
 The default benchmark compares the base Gaussian $p$ with one fixed proposal
@@ -179,18 +178,19 @@ rates and raises the expected linearized loss by half a standard deviation.
 The simulation then fully reprices every scenario. Both methods estimate risk
 under $p$.
 
-Each of the 20 repeats uses 10,000 scenarios per method, with the same
-underlying random draws within each pair. A separate 250,000-scenario run
-under $p$ provides reference mean P&L, VaR, and Expected Shortfall. The reported
-demo uses seed `0`. Use `--help` for the other settings or
+The reported run uses seed `0` and pairs the same underlying random draws
+within each repeat. A separate one-million-scenario run under $p$ provides
+reference mean P&L, VaR, and Expected Shortfall. For a quicker run, omit the
+sample-count flags to use 10,000 scenarios per method per repeat and 250,000
+reference scenarios. Use `--help` for the other settings or
 `--importance-mean-shift 0` to check both methods with $q=p$.
 
-For each metric, the report shows the mean estimate and its standard deviation
-(SD) across repeats. `SD q/p` compares the uncertainty of a single run at the
-same scenario budget. `RMSE q/p` compares root mean squared errors against the
-reference, which itself has Monte Carlo error. Ratios below 1 favor the proposal
-and ratios above 1 favor plain Monte Carlo. Squaring `SD q/p` gives the ratio of
-the two variances. The report also shows
+For each metric, the report shows the mean estimate, the standard deviation
+(SD) across repeats, and the relative SD. `SD q/p` compares the uncertainty
+of a single run at the same scenario budget. `RMSE q/p` compares root mean
+squared errors against the reference, which itself has Monte Carlo error.
+Ratios below 1 favor the proposal and ratios above 1 favor plain Monte Carlo.
+Squaring `SD q/p` gives the ratio of the two variances. The report also shows
 how often draws exceed the reference VaR, effective sample size (ESS) across
 all draws and within that tail, and the largest normalized weight per trial,
 averaged across repeats. Tail ESS can be low even when many draws reach the

@@ -47,6 +47,10 @@ def format_ratio(proposal: float, plain: float) -> str:
     return f"{proposal / plain:.3g}x"
 
 
+def format_relative_sd(sd: float, mean: float) -> str:
+    return f"{sd / abs(mean):.2%}" if mean != 0.0 else "n/a"
+
+
 def print_risk_row(
     name: str, reference: float, plain: list[float], importance: list[float]
 ) -> None:
@@ -56,10 +60,14 @@ def print_risk_row(
     proposal_rmse = math.sqrt(
         statistics.mean((value - reference) ** 2 for value in importance)
     )
-    plain_summary = f"{statistics.mean(plain):,.2f} ± {plain_sd:,.2f}"
-    proposal_summary = f"{statistics.mean(importance):,.2f} ± {proposal_sd:,.2f}"
+    plain_mean = statistics.mean(plain)
+    proposal_mean = statistics.mean(importance)
+    plain_summary = f"{plain_mean:,.2f} ± {plain_sd:,.2f}"
+    proposal_summary = f"{proposal_mean:,.2f} ± {proposal_sd:,.2f}"
     print(
         f"{name:<10}{reference:>12,.2f}{plain_summary:>24}{proposal_summary:>26}"
+        f"{format_relative_sd(plain_sd, plain_mean):>10}"
+        f"{format_relative_sd(proposal_sd, proposal_mean):>10}"
         f"{format_ratio(proposal_sd, plain_sd):>11}"
         f"{format_ratio(proposal_rmse, plain_rmse):>13}"
     )
@@ -106,7 +114,7 @@ def main() -> int:
         print("\nRisk comparison under p (mean estimate ± SD across repeats)")
         print(
             f"{'Metric':<10}{'Reference':>12}{'Plain MC (p)':>24}{'Weighted IS (q)':>26}"
-            f"{'SD q/p':>11}{'RMSE q/p':>13}"
+            f"{'Rel SD p':>10}{'Rel SD q':>10}{'SD q/p':>11}{'RMSE q/p':>13}"
         )
         print_risk_row(
             "Mean P&L", result.reference.mean_pnl,
@@ -124,6 +132,7 @@ def main() -> int:
             [trial.risk.es for trial in result.importance_trials],
         )
         print("SD measures the uncertainty of one run at this scenario budget.")
+        print("Relative SD is SD divided by the absolute mean estimate.")
         print("RMSE measures error against the reference. For both ratios, below 1x")
         print("favors q, above 1x favors p. The variance ratio q/p is (SD q/p)².")
 
