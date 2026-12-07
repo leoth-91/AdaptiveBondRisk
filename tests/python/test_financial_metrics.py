@@ -55,6 +55,16 @@ def test_weighted_metrics_shift_toward_the_heavily_weighted_region() -> None:
     ) == pytest.approx(97.5)
 
 
+def test_uniform_weights_match_at_the_benchmark_sample_size() -> None:
+    losses = list(range(10_000))
+    weights = [1.0 / len(losses)] * len(losses)
+
+    assert value_at_risk_weighted(losses, weights, 0.99) == value_at_risk(losses, 0.99)
+    assert expected_shortfall_weighted(losses, weights, 0.99) == pytest.approx(
+        expected_shortfall(losses, 0.99)
+    )
+
+
 def test_weighted_expected_shortfall_is_at_least_weighted_value_at_risk() -> None:
     losses = [float(i) for i in range(1, 101)]
     weights = [(i + 1) / 5050 for i in range(100)]  # sums to 1, increasing

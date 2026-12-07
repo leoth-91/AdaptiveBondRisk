@@ -19,6 +19,10 @@ def expected_shortfall(losses: list[float], alpha: float) -> float:
 def _weighted_tail_start(
     order: list[int], weights: list[float], alpha: float
 ) -> int:
+    # Repeated addition of equal weights can miss the exact quantile boundary.
+    if all(weight == weights[0] for weight in weights):
+        return _tail_index(len(order), alpha)
+
     cumulative = 0.0
     for position, index in enumerate(order):
         cumulative += weights[index]
